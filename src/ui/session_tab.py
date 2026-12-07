@@ -76,6 +76,8 @@ COMMAND_TYPES = [
     ("--- RGP / Restauration (RFC 3915) ---", None),
     ("rgp:restore:request  [Registrar]", "rgp_restore_request"),
     ("rgp:restore:report   [Registrar]", "rgp_restore_report"),
+    ("--- Tarification (RFC 8748 / fee) ---", None),
+    ("domain:check + fee   [Registrar]", "domain_check_fee"),
 ]
 
 # Libellés des statuts RGP avec leur couleur d'affichage (RFC 3915 § 3.1)
@@ -306,6 +308,10 @@ class SessionTab(QWidget):
             "Autres informations :", "(optionnel)"
         )
 
+        # Champs Tarification / Fee (RFC 8748)
+        self._field_currency = self._add_form_field("Devise :", "ex: MGA")
+        self._field_currency.setText("MGA")
+
         # Bouton de construction XML
         self._btn_build = QPushButton("Construire XML →")
         self._btn_build.setStyleSheet(
@@ -505,6 +511,8 @@ class SessionTab(QWidget):
                 self._field_del_time, self._field_rest_time, self._field_rest_reason,
                 self._field_statement1, self._field_statement2, self._field_rgp_other,
             }
+        elif cmd_key == "domain_check_fee":
+            visible = {self._field_names, self._field_currency}
 
         # Applique la visibilité
         for i in range(self._params_form.rowCount()):
@@ -662,6 +670,15 @@ class SessionTab(QWidget):
             if not n:
                 raise ValueError("Nom de domaine requis")
             return RGP.build_domain_restore_request(n)
+
+        # --- Tarification / Fee (RFC 8748) ---
+        if cmd_key == "domain_check_fee":
+            ns = names_list()
+            if not ns:
+                raise ValueError("Au moins un nom de domaine requis")
+            currency = self._field_currency.text().strip() or "MGA"
+            from src.epp import fee_commands as FEE
+            return FEE.build_domain_check_with_fee(ns, currency=currency)
 
         if cmd_key == "rgp_restore_report":
             n = name()
@@ -1038,6 +1055,11 @@ class SessionTab(QWidget):
             if rgp_statuses:
                 self._display_rgp_badges(rgp_statuses)
 
+            # Affichage des tarifs fee (RFC 8748)
+            fee_data = resp.data.get("feeData")
+            if fee_data:
+                self._display_fee_results(fee_data)
+
             # Log dans la console principale
             self.log_message.emit(
                 f"[{self._profile.get('name')}] {cmd_type}"
@@ -1093,6 +1115,51 @@ class SessionTab(QWidget):
                 f'<p style="margin:4px 0;">RGP : {"".join(parts)}</p>'
             )
             self._response_text.moveCursor(QTextCursor.MoveOperation.End)
+
+    def _display_fee_results(self, fee_data: dict) -> None:
+        """Affiche les tarifs fee dans le panneau de réponse sous forme de tableau HTML."""
+        currency = fee_data.get("currency", "")
+        domains = fee_data.get("domains", [])
+        if not domains:
+            return
+
+        rows = []
+        for d in domains:
+            name = d.get("name", "?")
+            avail_icon = "✓" if d.get("avail") else "✗"
+            avail_color = "#4caf50" if d.get("avail") else "#f44336"
+            cls = d.get("class", "")
+            rows.append(
+                f'<tr><td colspan="3" style="padding:4px 8px;color:{avail_color};">'
+                f'<b>{avail_icon} {name}</b>'
+                + (f' <span style="color:#888;font-size:11px;">({cls})</span>' if cls else "")
+                + "</td></tr>"
+            )
+            for cmd_name, cmd_data in d.get("commands", {}).items():
+                fee = cmd_data.get("fee", "—")
+                period = cmd_data.get("period", "")
+                unit = cmd_data.get("period_unit", "y")
+                period_str = f"{period}{unit}" if period else "—"
+                rows.append(
+                    f'<tr>'
+                    f'<td style="padding:2px 8px 2px 20px;color:#9cdcfe;">{cmd_name}</td>'
+                    f'<td style="padding:2px 8px;color:#aaa;">{period_str}</td>'
+                    f'<td style="padding:2px 8px;color:#ffcc02;font-weight:bold;">'
+                    f'{fee} {currency}</td>'
+                    f'</tr>'
+                )
+
+        table_html = (
+            f'<table style="border-collapse:collapse;margin:6px 0;">'
+            f'<tr><th style="background:#0d47a1;color:#fff;padding:4px 8px;text-align:left;">'
+            f'Tarifs ({currency})</th>'
+            f'<th style="background:#0d47a1;color:#fff;padding:4px 8px;">Période</th>'
+            f'<th style="background:#0d47a1;color:#fff;padding:4px 8px;">Tarif</th></tr>'
+            + "".join(rows)
+            + "</table>"
+        )
+        self._response_text.append(table_html)
+        self._response_text.moveCursor(QTextCursor.MoveOperation.End)
 
     def _append_response(self, text: str, color: str = COLOR_INFO) -> None:
         """Ajoute un message coloré dans la zone de réponse."""

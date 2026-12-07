@@ -15,6 +15,9 @@ _NS = {"epp": EPP_NS}
 # Namespace RGP (RFC 3915) — pour l'extraction des statuts de période de grâce
 RGP_NS = "urn:ietf:params:xml:ns:rgp-1.0"
 
+# Namespace Fee (RFC 8748 / NIC-MG) — tarification EPP
+FEE_NS = "urn:ietf:params:xml:ns:epp:fee-1.0"
+
 
 @dataclass
 class EppResponse:
@@ -170,11 +173,12 @@ def parse(xml_str: str) -> EppResponse:
     if ext_values:
         data["extValue"] = ext_values
 
-    # <extension> : extensions EPP (RFC 3915 RGP, secDNS, fee…)
+    # <extension> : extensions EPP (RFC 3915 RGP, RFC 8748 fee…)
     ext_el = response_el.find("epp:extension", _NS)
     if ext_el is not None:
         data["extension"] = etree.tostring(ext_el, encoding="unicode")
         _parse_rgp_extension(ext_el, data)
+        _parse_fee_extension(ext_el, data)
 
     return EppResponse(code=code, message=message, raw_xml=xml_str, data=data)
 
@@ -214,3 +218,65 @@ def _parse_rgp_extension(ext_el: etree._Element, data: dict) -> None:
         rgp_status_el = rgp_up.find(f"{{{RGP_NS}}}rgpStatus")
         if rgp_status_el is not None and rgp_status_el.get("s"):
             data["rgpUpStatus"] = rgp_status_el.get("s")
+
+
+def _parse_fee_extension(ext_el: etree._Element, data: dict) -> None:
+    """Extrait les tarifs fee (RFC 8748 / NIC-MG) depuis le bloc <extension>.
+
+    Cherche <fee:chkData> et extrait pour chaque domaine (fee:cd) :
+    - disponibilité (avail), classe tarifaire, et tarif par commande.
+
+    Args:
+        ext_el: élément <extension> de la réponse EPP
+        data: dict de données à enrichir avec la clé "feeData"
+    """
+    fee_chk = ext_el.find(f"{{{FEE_NS}}}chkData")
+    if fee_chk is None:
+        return
+
+    fee_data: dict = {}
+
+    # Devise commune à tous les domaines
+    currency_el = fee_chk.find(f"{{{FEE_NS}}}currency")
+    if currency_el is not None and currency_el.text:
+        fee_data["currency"] = currency_el.text.strip()
+
+    # Un fee:cd par domaine vérifié
+    domains = []
+    for cd_el in fee_chk.findall(f"{{{FEE_NS}}}cd"):
+        domain_info: dict = {
+            "avail": cd_el.get("avail") == "1",
+        }
+
+        obj_id_el = cd_el.find(f"{{{FEE_NS}}}objID")
+        if obj_id_el is not None and obj_id_el.text:
+            domain_info["name"] = obj_id_el.text.strip()
+
+        cls_el = cd_el.find(f"{{{FEE_NS}}}class")
+        if cls_el is not None and cls_el.text:
+            domain_info["class"] = cls_el.text.strip()
+
+        # Tarif par commande (create, renew, transfer, restore…)
+        commands: dict = {}
+        for cmd_el in cd_el.findall(f"{{{FEE_NS}}}command"):
+            cmd_name = cmd_el.get("name", "")
+            if not cmd_name:
+                continue
+            cmd_data: dict = {}
+            period_el = cmd_el.find(f"{{{FEE_NS}}}period")
+            if period_el is not None and period_el.text:
+                cmd_data["period"] = period_el.text.strip()
+                cmd_data["period_unit"] = period_el.get("unit", "y")
+            fee_el = cmd_el.find(f"{{{FEE_NS}}}fee")
+            if fee_el is not None and fee_el.text:
+                cmd_data["fee"] = fee_el.text.strip()
+            commands[cmd_name] = cmd_data
+
+        domain_info["commands"] = commands
+        domains.append(domain_info)
+
+    if domains:
+        fee_data["domains"] = domains
+
+    if fee_data:
+        data["feeData"] = fee_data

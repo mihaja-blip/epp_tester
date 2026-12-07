@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Schema XSD pour l'extension EPP Fee — urn:ietf:params:xml:ns:epp:fee-1.0
+  Format NIC-MG : structure plate (fee:currency + fee:command directement
+  dans fee:check, sans fee:domain).
+-->
+<xs:schema
+  xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  xmlns:fee="urn:ietf:params:xml:ns:epp:fee-1.0"
+  targetNamespace="urn:ietf:params:xml:ns:epp:fee-1.0"
+  elementFormDefault="qualified">
+
+  <!-- ===================================================================
+       Élément de requête : fee:check
+       Utilisé dans <extension> lors d'un domain:check
+       =================================================================== -->
+  <xs:element name="check" type="fee:checkType"/>
+
+  <!-- Structure plate NIC-MG : fee:currency + fee:command au niveau racine -->
+  <xs:complexType name="checkType">
+    <xs:sequence>
+      <xs:element name="currency" type="fee:currencyType" minOccurs="0"/>
+      <xs:element name="command"  type="fee:commandReqType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="commandReqType">
+    <xs:sequence>
+      <xs:element name="period" type="fee:periodType" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="name" type="fee:commandNameType" use="required"/>
+  </xs:complexType>
+
+  <!-- ===================================================================
+       Élément de réponse : fee:chkData
+       Retourné dans <extension> de la réponse domain:check
+       =================================================================== -->
+  <xs:element name="chkData" type="fee:chkDataType"/>
+
+  <xs:complexType name="chkDataType">
+    <xs:sequence>
+      <xs:element name="currency" type="fee:currencyType" minOccurs="0"/>
+      <xs:element name="cd"       type="fee:cdType"       minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- Un fee:cd par domaine vérifié -->
+  <xs:complexType name="cdType">
+    <xs:sequence>
+      <xs:element name="objID"   type="xs:string"/>
+      <xs:element name="class"   type="xs:string"            minOccurs="0"/>
+      <xs:element name="command" type="fee:commandRespType"  minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="avail" type="xs:string" use="optional"/>
+  </xs:complexType>
+
+  <xs:complexType name="commandRespType">
+    <xs:sequence>
+      <xs:element name="period" type="fee:periodType" minOccurs="0"/>
+      <xs:element name="fee"    type="xs:decimal"     minOccurs="0"/>
+      <xs:element name="reason" type="xs:string"      minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="name"     type="fee:commandNameType" use="required"/>
+    <xs:attribute name="standard" type="xs:boolean"          use="optional"/>
+  </xs:complexType>
+
+  <!-- ===================================================================
+       Types communs
+       =================================================================== -->
+
+  <xs:simpleType name="currencyType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[A-Z]{3}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="periodType">
+    <xs:simpleContent>
+      <xs:extension base="xs:positiveInteger">
+        <xs:attribute name="unit" use="required">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="y"/>
+              <xs:enumeration value="m"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:simpleType name="commandNameType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="create"/>
+      <xs:enumeration value="renew"/>
+      <xs:enumeration value="transfer"/>
+      <xs:enumeration value="restore"/>
+      <xs:enumeration value="update"/>
+      <xs:enumeration value="delete"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+</xs:schema>

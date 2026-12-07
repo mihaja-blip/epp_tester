@@ -25,6 +25,7 @@ _SCHEMA_FILES = {
     "urn:ietf:params:xml:ns:contact-1.0": "contact-1.0.xsd",
     "urn:ietf:params:xml:ns:host-1.0":    "host-1.0.xsd",
     "urn:ietf:params:xml:ns:rgp-1.0":     "rgp-1.0.xsd",
+    "urn:ietf:params:xml:ns:epp:fee-1.0": "fee-1.0.xsd",
 }
 
 # Cache des schémas chargés — clé spéciale pour le schéma parapluie global
