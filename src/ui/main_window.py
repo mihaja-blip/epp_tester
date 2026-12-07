@@ -289,10 +289,20 @@ class MainWindow(QMainWindow):
         # Menu Aide
         help_menu = menubar.addMenu("&Aide")
 
+        act_manual = QAction("&Manuel d'utilisation", self)
+        act_manual.setShortcut(QKeySequence("F1"))
+        act_manual.setStatusTip("Afficher le manuel d'utilisation complet")
+        act_manual.triggered.connect(self._on_show_manual)
+        help_menu.addAction(act_manual)
+
+        help_menu.addSeparator()
+
         act_epp_codes = QAction("&Codes EPP", self)
         act_epp_codes.setStatusTip("Afficher le dictionnaire des codes retour EPP")
         act_epp_codes.triggered.connect(self._on_show_epp_codes)
         help_menu.addAction(act_epp_codes)
+
+        help_menu.addSeparator()
 
         act_about = QAction("À &propos", self)
         act_about.setStatusTip("À propos de EPP Tester Platform")
@@ -521,6 +531,327 @@ class MainWindow(QMainWindow):
         text.setHtml("".join(html_parts))
         layout.addWidget(text)
         return widget
+
+    def _on_show_manual(self) -> None:
+        """Ouvre l'onglet du manuel d'utilisation (singleton)."""
+        for i in range(self._tab_widget.count()):
+            if self._tab_widget.tabText(i) == "Manuel d'utilisation":
+                self._tab_widget.setCurrentIndex(i)
+                return
+        widget = self._build_manual_tab()
+        idx = self._tab_widget.addTab(widget, "Manuel d'utilisation")
+        self._tab_widget.setCurrentIndex(idx)
+
+    def _build_manual_tab(self) -> QWidget:
+        """Construit l'onglet du manuel d'utilisation complet."""
+        from PyQt6.QtWidgets import QScrollArea
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+
+        content = QTextEdit()
+        content.setReadOnly(True)
+        content.setFont(QFont("Segoe UI", 10))
+        content.setStyleSheet("background:#1e1e1e; color:#d4d4d4; border:none;")
+
+        html = """
+<style>
+  body  { font-family: 'Segoe UI', sans-serif; color:#d4d4d4; background:#1e1e1e; padding:16px; }
+  h1    { color:#4fc3f7; border-bottom:2px solid #4fc3f7; padding-bottom:6px; }
+  h2    { color:#81c784; margin-top:28px; border-left:4px solid #81c784; padding-left:10px; }
+  h3    { color:#ffcc02; margin-top:16px; }
+  code  { background:#2d2d2d; color:#ce9178; padding:2px 6px; border-radius:3px;
+          font-family:Consolas,monospace; font-size:11px; }
+  pre   { background:#2d2d2d; color:#9cdcfe; padding:12px; border-radius:6px;
+          font-family:Consolas,monospace; font-size:11px; overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; margin:10px 0; }
+  th    { background:#0d47a1; color:#fff; padding:8px 12px; text-align:left; }
+  td    { padding:6px 12px; border-bottom:1px solid #333; }
+  tr:hover td { background:#2a2a2a; }
+  .tip  { background:#1b5e20; border-left:4px solid #4caf50; padding:8px 14px;
+          border-radius:4px; margin:10px 0; }
+  .warn { background:#4a2800; border-left:4px solid #ff9800; padding:8px 14px;
+          border-radius:4px; margin:10px 0; }
+  .info { background:#0d2d4a; border-left:4px solid #4fc3f7; padding:8px 14px;
+          border-radius:4px; margin:10px 0; }
+  .badge{ display:inline-block; padding:2px 8px; border-radius:3px; font-size:11px;
+          font-weight:bold; color:#fff; margin:2px; }
+</style>
+
+<h1>📖 Manuel d'utilisation — EPP Tester Platform v1.0</h1>
+<p>Application desktop Windows pour tester et diagnostiquer le protocole EPP
+(<i>Extensible Provisioning Protocol</i>) — RFC 5730 / 5731 / 5732 / 5733 / 5734 / 3915.</p>
+
+<!-- =====================================================================
+     1. DÉMARRAGE RAPIDE
+     ===================================================================== -->
+<h2>1. Démarrage rapide</h2>
+
+<table>
+  <tr><th>Étape</th><th>Action</th><th>Raccourci</th></tr>
+  <tr><td>1</td><td>Créer un profil de connexion</td><td><code>Ctrl+N</code> ou Fichier → Nouveau Profil</td></tr>
+  <tr><td>2</td><td>Ouvrir une session</td><td>Double-clic sur le profil (panneau gauche)</td></tr>
+  <tr><td>3</td><td>Connecter au serveur EPP</td><td>Bouton <b>Connecter</b> ou <code>Ctrl+L</code></td></tr>
+  <tr><td>4</td><td>S'authentifier</td><td>Bouton <b>Login</b></td></tr>
+  <tr><td>5</td><td>Envoyer une commande</td><td>Sélectionner dans la liste → <b>Construire XML →</b> → <b>Envoyer →</b></td></tr>
+  <tr><td>6</td><td>Se déconnecter</td><td>Bouton <b>Logout</b> puis <b>Déconnecter</b></td></tr>
+</table>
+
+<!-- =====================================================================
+     2. GESTION DES PROFILS
+     ===================================================================== -->
+<h2>2. Gestion des profils de connexion</h2>
+<p>Un profil stocke les paramètres de connexion à un serveur EPP.
+Le mot de passe est chiffré (AES-256 / Fernet) avant stockage en base SQLite.</p>
+
+<h3>Créer ou modifier un profil</h3>
+<p><b>Fichier → Nouveau Profil</b> (ou clic droit sur un profil → <i>Modifier</i>) :</p>
+<table>
+  <tr><th>Champ</th><th>Description</th><th>Exemple</th></tr>
+  <tr><td>Nom du profil</td><td>Libellé libre affiché dans la liste</td><td>Production NIC-MG</td></tr>
+  <tr><td>Hôte EPP</td><td>Adresse DNS ou IP du serveur EPP</td><td>epp.nic.mg</td></tr>
+  <tr><td>Port</td><td>Port TCP — défaut RFC 5734 : 700</td><td>700</td></tr>
+  <tr><td>Login</td><td>Identifiant registrar (clID)</td><td>REGISTRAR-001</td></tr>
+  <tr><td>Mot de passe</td><td>Chiffré automatiquement</td><td>••••••••</td></tr>
+  <tr><td>Certificat TLS</td><td>Chemin vers le fichier .pem / .crt (mTLS optionnel)</td><td>C:\\certs\\client.pem</td></tr>
+  <tr><td>Clé privée</td><td>Chemin vers la clé .key / .pem (si certificat fourni)</td><td>C:\\certs\\client.key</td></tr>
+  <tr><td>Environnement</td><td><code>sandbox</code> ou <code>production</code></td><td>sandbox</td></tr>
+  <tr><td>Rôle EPP</td><td><code>registrar</code> ou <code>registry</code> — granularité des droits</td><td>registrar</td></tr>
+  <tr><td>Tags</td><td>Étiquettes libres pour filtrer (séparées par virgule)</td><td>nic-mg, test</td></tr>
+</table>
+<div class="tip">Le bouton <b>Tester la connexion</b> envoie un &lt;hello&gt; EPP sans login pour vérifier l'accessibilité réseau.</div>
+
+<!-- =====================================================================
+     3. INTERFACE DE SESSION
+     ===================================================================== -->
+<h2>3. Interface de session EPP</h2>
+<p>Chaque double-clic sur un profil ouvre un <b>onglet de session indépendant</b>.
+Plusieurs profils peuvent être ouverts simultanément dans des onglets séparés.</p>
+
+<h3>Barre d'outils de session</h3>
+<table>
+  <tr><th>Bouton</th><th>Action</th></tr>
+  <tr><td><b>Connecter</b></td><td>Ouvre la connexion TLS et lit le &lt;greeting&gt; du serveur</td></tr>
+  <tr><td><b>Déconnecter</b></td><td>Ferme proprement la connexion TCP/TLS</td></tr>
+  <tr><td><b>Login</b></td><td>Envoie la commande &lt;login&gt; avec les credentials du profil</td></tr>
+  <tr><td><b>Logout</b></td><td>Envoie &lt;logout&gt; et termine la session EPP</td></tr>
+  <tr><td><b>Poll</b></td><td>Interroge la file de messages du serveur (poll:req)</td></tr>
+  <tr><td><b>Valider XSD</b></td><td>Valide la syntaxe XML de la requête sans l'envoyer</td></tr>
+  <tr><td><b>Exporter historique</b></td><td>Exporte les logs de session en CSV ou JSON</td></tr>
+</table>
+
+<h3>Panneau gauche — Constructeur de commandes</h3>
+<p>Sélectionnez un type de commande dans la liste déroulante. Les champs du formulaire
+s'adaptent dynamiquement. Cliquez <b>Construire XML →</b> pour générer la trame XML.</p>
+
+<h3>Éditeur XML central — Commandes libres</h3>
+<div class="info">
+  <b>L'éditeur XML accepte n'importe quelle trame EPP.</b> Vous pouvez y saisir ou coller
+  directement du XML EPP brut — y compris des commandes <b>absentes de la liste</b>
+  (extensions propriétaires, commandes expérimentales, trames modifiées manuellement).
+  Cliquez simplement <b>Envoyer →</b> après avoir saisi votre XML.
+</div>
+<p>Exemple de commande personnalisée collée directement dans l'éditeur :</p>
+<pre>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;epp xmlns="urn:ietf:params:xml:ns:epp-1.0"&gt;
+  &lt;command&gt;
+    &lt;info&gt;
+      &lt;domain:info xmlns:domain="urn:ietf:params:xml:ns:domain-1.0"&gt;
+        &lt;domain:name hosts="all"&gt;example.mg&lt;/domain:name&gt;
+      &lt;/domain:info&gt;
+    &lt;/info&gt;
+    &lt;clTRID&gt;MON-TRID-CUSTOM&lt;/clTRID&gt;
+  &lt;/command&gt;
+&lt;/epp&gt;</pre>
+
+<h3>Panneau droit — Réponse EPP</h3>
+<p>La réponse du serveur s'affiche dans trois formats sélectionnables :</p>
+<table>
+  <tr><th>Format</th><th>Contenu</th></tr>
+  <tr><td><b>XML</b></td><td>Trame XML brute reçue du serveur (credentials masqués)</td></tr>
+  <tr><td><b>JSON</b></td><td>Réponse parsée : code, message, données métier</td></tr>
+  <tr><td><b>Texte</b></td><td>Résumé lisible ligne par ligne</td></tr>
+</table>
+<p>Le bouton <b>Enregistrer…</b> exporte la dernière réponse dans le format choisi.</p>
+
+<!-- =====================================================================
+     4. COMMANDES EPP DISPONIBLES
+     ===================================================================== -->
+<h2>4. Commandes EPP disponibles</h2>
+
+<h3>Session (RFC 5730)</h3>
+<table>
+  <tr><th>Commande</th><th>Description</th></tr>
+  <tr><td><code>hello</code></td><td>Sollicite un &lt;greeting&gt; du serveur sans authentification</td></tr>
+  <tr><td><code>login</code></td><td>Authentification + négociation des services (objURI / extURI)</td></tr>
+  <tr><td><code>logout</code></td><td>Fin de session EPP</td></tr>
+  <tr><td><code>poll:req</code></td><td>Lecture du prochain message dans la file serveur</td></tr>
+  <tr><td><code>poll:ack</code></td><td>Acquittement d'un message par son ID</td></tr>
+</table>
+
+<h3>Domaine (RFC 5731)</h3>
+<table>
+  <tr><th>Commande</th><th>Paramètres clés</th></tr>
+  <tr><td><code>domain:check</code></td><td>Noms (liste séparée par virgule)</td></tr>
+  <tr><td><code>domain:info</code></td><td>Nom, mode hosts (all/del/sub/none), authInfo</td></tr>
+  <tr><td><code>domain:create</code></td><td>Nom, durée, NS, registrant, contacts, authInfo</td></tr>
+  <tr><td><code>domain:update</code></td><td>Ajout/retrait NS + contacts + statuts, nouveau authInfo</td></tr>
+  <tr><td><code>domain:delete</code></td><td>Nom du domaine à supprimer</td></tr>
+  <tr><td><code>domain:renew</code></td><td>Nom, date d'expiration courante, durée</td></tr>
+  <tr><td><code>domain:transfer</code></td><td>Nom, opération (request/query/approve/reject/cancel), authInfo</td></tr>
+</table>
+
+<h3>Contact (RFC 5733)</h3>
+<table>
+  <tr><th>Commande</th><th>Paramètres clés</th></tr>
+  <tr><td><code>contact:check</code></td><td>IDs (liste)</td></tr>
+  <tr><td><code>contact:info</code></td><td>ID, authInfo</td></tr>
+  <tr><td><code>contact:create</code></td><td>ID, nom, adresse, pays, email, téléphone, authInfo</td></tr>
+  <tr><td><code>contact:update</code></td><td>ID, nouveau authInfo, statuts</td></tr>
+  <tr><td><code>contact:delete</code></td><td>ID</td></tr>
+</table>
+
+<h3>Host / Nameserver (RFC 5732)</h3>
+<table>
+  <tr><th>Commande</th><th>Paramètres clés</th></tr>
+  <tr><td><code>host:check</code></td><td>Noms (liste)</td></tr>
+  <tr><td><code>host:info</code></td><td>Nom</td></tr>
+  <tr><td><code>host:create</code></td><td>Nom, adresses IPv4 et/ou IPv6 (glue records)</td></tr>
+  <tr><td><code>host:update</code></td><td>Ajout/retrait adresses IP, statuts, renommage</td></tr>
+  <tr><td><code>host:delete</code></td><td>Nom (l'hôte ne doit plus être référencé)</td></tr>
+</table>
+
+<!-- =====================================================================
+     5. EXTENSION RGP — GRACE PERIODS (RFC 3915)
+     ===================================================================== -->
+<h2>5. Extension RGP — Périodes de grâce (RFC 3915)</h2>
+<p>RFC 3915 définit des périodes pendant lesquelles certaines opérations peuvent être
+annulées ou inversées. Les statuts RGP apparaissent dans les réponses
+<code>domain:info</code> sous forme de badges colorés.</p>
+
+<h3>Les 7 statuts de période de grâce</h3>
+<table>
+  <tr><th>Statut</th><th>Durée</th><th>Déclencheur</th><th>Action possible</th></tr>
+  <tr><td><span class="badge" style="background:#4caf50">addGracePeriod</span></td>
+      <td>5 jours</td><td>domain:create</td><td>Supprimer sans frais</td></tr>
+  <tr><td><span class="badge" style="background:#03a9f4">renewGracePeriod</span></td>
+      <td>5 jours</td><td>domain:renew</td><td>Annuler le renouvellement</td></tr>
+  <tr><td><span class="badge" style="background:#2196f3">autoRenewGracePeriod</span></td>
+      <td>45 jours</td><td>Renouvellement auto</td><td>Supprimer sans frais supplémentaires</td></tr>
+  <tr><td><span class="badge" style="background:#9c27b0">transferGracePeriod</span></td>
+      <td>5 jours</td><td>domain:transfer</td><td>Annuler le transfert</td></tr>
+  <tr><td><span class="badge" style="background:#ff9800">redemptionGracePeriod</span></td>
+      <td>30 jours</td><td>domain:delete</td><td>Restaurer via restore:request</td></tr>
+  <tr><td><span class="badge" style="background:#ff5722">pendingRestore</span></td>
+      <td>7 jours</td><td>restore:request</td><td>Envoyer restore:report obligatoire</td></tr>
+  <tr><td><span class="badge" style="background:#f44336">pendingDelete</span></td>
+      <td>5 jours</td><td>Fin de rédemption</td><td>Aucune — suppression imminente</td></tr>
+</table>
+
+<h3>Flux de restauration d'un domaine supprimé</h3>
+<pre>domain:delete → [redemptionGracePeriod 30j]
+    └─ rgp:restore:request  → [pendingRestore 7j]
+           └─ rgp:restore:report  → domaine restauré ✓
+                                    (ou pendingDelete si délai dépassé)</pre>
+
+<h3>Commandes RGP dans le constructeur</h3>
+<table>
+  <tr><th>Commande</th><th>Rôle</th><th>Description</th></tr>
+  <tr><td><code>rgp:restore:request</code></td><td>Registrar</td>
+      <td>Demande de restauration pendant la redemptionGracePeriod</td></tr>
+  <tr><td><code>rgp:restore:report</code></td><td>Registrar</td>
+      <td>Rapport de restauration obligatoire pendant la pendingRestore (7j)</td></tr>
+</table>
+
+<h3>Champs du rapport de restauration</h3>
+<table>
+  <tr><th>Champ</th><th>Contenu</th></tr>
+  <tr><td>Données WHOIS pré-delete</td><td>Snapshot WHOIS du domaine avant la suppression</td></tr>
+  <tr><td>Données WHOIS post-restore</td><td>Données WHOIS prévues après restauration</td></tr>
+  <tr><td>Date suppression</td><td>Date/heure ISO 8601 de la suppression (ex: 2024-01-10T22:00:00.0Z)</td></tr>
+  <tr><td>Date restauration</td><td>Date/heure ISO 8601 de la demande de restauration</td></tr>
+  <tr><td>Motif restauration</td><td>Raison de la restauration (ex: "Registrant error")</td></tr>
+  <tr><td>Déclaration 1</td><td>Attestation que la restauration est légitime (non spéculative)</td></tr>
+  <tr><td>Déclaration 2</td><td>Attestation que les informations du rapport sont exactes</td></tr>
+  <tr><td>Autres informations</td><td>Champ libre optionnel</td></tr>
+</table>
+
+<!-- =====================================================================
+     6. EXPORT ET HISTORIQUE
+     ===================================================================== -->
+<h2>6. Export et historique</h2>
+<p>Toutes les commandes envoyées et réponses reçues sont enregistrées en base SQLite
+(credentials masqués).</p>
+<table>
+  <tr><th>Export</th><th>Accès</th><th>Contenu</th></tr>
+  <tr><td>Historique session</td><td>Bouton <b>Exporter historique</b> dans la session</td><td>Logs de la session courante en CSV ou JSON</td></tr>
+  <tr><td>Historique global</td><td><b>Fichier → Exporter historique…</b></td><td>Tous les logs de toutes les sessions</td></tr>
+  <tr><td>Résultat unique</td><td>Bouton <b>Enregistrer…</b> dans le panneau Réponse</td><td>Dernière réponse en XML, JSON ou Texte</td></tr>
+</table>
+
+<!-- =====================================================================
+     7. VALIDATION XSD
+     ===================================================================== -->
+<h2>7. Validation XSD</h2>
+<p>Le bouton <b>Valider XSD</b> (barre d'outils de session) vérifie la trame XML
+dans l'éditeur contre les schémas officiels RFC :</p>
+<table>
+  <tr><th>Schéma</th><th>RFC</th></tr>
+  <tr><td>epp-1.0.xsd</td><td>RFC 5730 — protocole de base</td></tr>
+  <tr><td>domain-1.0.xsd</td><td>RFC 5731 — objets domaine</td></tr>
+  <tr><td>contact-1.0.xsd</td><td>RFC 5733 — objets contact</td></tr>
+  <tr><td>host-1.0.xsd</td><td>RFC 5732 — objets host</td></tr>
+  <tr><td>eppcom-1.0.xsd</td><td>RFC 5730 — types communs</td></tr>
+  <tr><td>rgp-1.0.xsd</td><td>RFC 3915 — grace periods</td></tr>
+</table>
+<div class="warn">La validation XSD ne remplace pas le test réel sur le serveur.
+Certains registres ont des contraintes supplémentaires non couvertes par les XSD standard.</div>
+
+<!-- =====================================================================
+     8. SÉCURITÉ
+     ===================================================================== -->
+<h2>8. Sécurité</h2>
+<table>
+  <tr><th>Mécanisme</th><th>Détail</th></tr>
+  <tr><td>Chiffrement des mots de passe</td><td>Fernet (AES-256-CBC + HMAC-SHA256), clé dérivée PBKDF2HMAC</td></tr>
+  <tr><td>Masquage des credentials</td><td>Les balises &lt;pw&gt;, &lt;newPW&gt;, &lt;authInfo&gt; sont masquées dans tous les logs</td></tr>
+  <tr><td>Transport</td><td>TLS 1.2 minimum (RFC 5734). Certificat client mTLS optionnel</td></tr>
+  <tr><td>Stockage</td><td>Base SQLite dans %APPDATA%\\EPP_Tester_Platform\\ — jamais de secret en clair</td></tr>
+</table>
+
+<!-- =====================================================================
+     9. RACCOURCIS CLAVIER
+     ===================================================================== -->
+<h2>9. Raccourcis clavier</h2>
+<table>
+  <tr><th>Raccourci</th><th>Action</th></tr>
+  <tr><td><code>F1</code></td><td>Ouvrir ce manuel</td></tr>
+  <tr><td><code>Ctrl+N</code></td><td>Nouveau profil de connexion</td></tr>
+  <tr><td><code>Ctrl+L</code></td><td>Connecter la session active</td></tr>
+  <tr><td><code>Ctrl+Q</code></td><td>Quitter l'application</td></tr>
+</table>
+
+<!-- =====================================================================
+     10. CODES RETOUR EPP
+     ===================================================================== -->
+<h2>10. Codes retour EPP</h2>
+<table>
+  <tr><th>Plage</th><th>Signification</th></tr>
+  <tr><td><code>1000</code></td><td>Commande réussie</td></tr>
+  <tr><td><code>1001</code></td><td>Réussie — action en attente (ex: transfert)</td></tr>
+  <tr><td><code>1300</code></td><td>Poll — aucun message en attente</td></tr>
+  <tr><td><code>1301</code></td><td>Poll — message(s) disponible(s)</td></tr>
+  <tr><td><code>1500</code></td><td>Réussie — déconnexion en cours (logout)</td></tr>
+  <tr><td><code>2xxx</code></td><td>Erreur — voir <b>Aide → Codes EPP</b> pour le détail complet</td></tr>
+</table>
+
+<p style="color:#666; margin-top:40px; font-size:11px;">
+  EPP Tester Platform v1.0 — NIC-MG © 2024 |
+  RFC 5730 · 5731 · 5732 · 5733 · 5734 · 3915
+</p>
+"""
+        content.setHtml(html)
+        scroll.setWidget(content)
+        return scroll
 
     def _on_about(self) -> None:
         """Affiche la boîte de dialogue À propos."""
