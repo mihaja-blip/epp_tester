@@ -1,8 +1,8 @@
 """
-Parseur de réponses EPP (RFC 5730).
+Parseur de réponses EPP (RFC 5730 + extension RFC 3915).
 
-Extrait le code retour, le message et les données métier
-d'une réponse XML EPP.
+Extrait le code retour, le message, les données métier et
+les extensions (notamment les statuts RGP RFC 3915) d'une réponse XML EPP.
 """
 
 from dataclasses import dataclass, field
@@ -11,6 +11,9 @@ from lxml import etree
 # Namespace EPP — utilisé pour toutes les recherches XPath
 EPP_NS = "urn:ietf:params:xml:ns:epp-1.0"
 _NS = {"epp": EPP_NS}
+
+# Namespace RGP (RFC 3915) — pour l'extraction des statuts de période de grâce
+RGP_NS = "urn:ietf:params:xml:ns:rgp-1.0"
 
 
 @dataclass
@@ -167,6 +170,12 @@ def parse(xml_str: str) -> EppResponse:
     if ext_values:
         data["extValue"] = ext_values
 
+    # <extension> : extensions EPP (RFC 3915 RGP, secDNS, fee…)
+    ext_el = response_el.find("epp:extension", _NS)
+    if ext_el is not None:
+        data["extension"] = etree.tostring(ext_el, encoding="unicode")
+        _parse_rgp_extension(ext_el, data)
+
     return EppResponse(code=code, message=message, raw_xml=xml_str, data=data)
 
 
@@ -176,3 +185,32 @@ def _extract_text(element: etree._Element, xpath: str, ns: dict) -> str | None:
     if found is not None and found.text:
         return found.text.strip()
     return None
+
+
+def _parse_rgp_extension(ext_el: etree._Element, data: dict) -> None:
+    """Extrait les statuts RGP RFC 3915 depuis le bloc <extension>.
+
+    Cherche <rgp:infData> dans l'extension et extrait la liste des
+    statuts de période de grâce actifs sur le domaine.
+
+    Args:
+        ext_el: élément <extension> de la réponse EPP
+        data: dict de données à enrichir
+    """
+    # <rgp:infData> contient les statuts de période de grâce (domain:info)
+    rgp_inf = ext_el.find(f"{{{RGP_NS}}}infData")
+    if rgp_inf is not None:
+        statuses = [
+            el.get("s")
+            for el in rgp_inf.findall(f"{{{RGP_NS}}}rgpStatus")
+            if el.get("s")
+        ]
+        if statuses:
+            data["rgpStatuses"] = statuses
+
+    # <rgp:upData> peut être retourné après un restore:request réussi
+    rgp_up = ext_el.find(f"{{{RGP_NS}}}upData")
+    if rgp_up is not None:
+        rgp_status_el = rgp_up.find(f"{{{RGP_NS}}}rgpStatus")
+        if rgp_status_el is not None and rgp_status_el.get("s"):
+            data["rgpUpStatus"] = rgp_status_el.get("s")

@@ -586,6 +586,7 @@ class MainWindow(QMainWindow):
                 "tls_cert_path": profile.tls_cert_path,
                 "tls_key_path": profile.tls_key_path,
                 "environment": profile.environment,
+                "role": getattr(profile, "role", "registrar") or "registrar",
                 "tags": profile.tags,
             }
             session.close()

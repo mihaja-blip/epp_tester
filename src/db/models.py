@@ -40,6 +40,8 @@ class EppProfile(Base):
     tls_key_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     # Environnement : 'production' ou 'sandbox'
     environment: Mapped[str] = mapped_column(String(20), nullable=False, default="sandbox")
+    # Rôle EPP : 'registrar' (gestion de domaines) ou 'registry' (opérateur du registre)
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="registrar")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=func.now()
     )
@@ -76,6 +78,8 @@ class SessionLog(Base):
     )
     operator: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     success: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Statuts RGP actifs lors de la commande (RFC 3915) — ex: "redemptionGracePeriod"
+    rgp_status: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
     profile: Mapped[Optional["EppProfile"]] = relationship(
         "EppProfile", back_populates="session_logs"

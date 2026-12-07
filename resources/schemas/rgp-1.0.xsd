@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schema targetNamespace="urn:ietf:params:xml:ns:rgp-1.0"
+  xmlns:rgp="urn:ietf:params:xml:ns:rgp-1.0"
+  xmlns="http://www.w3.org/2001/XMLSchema"
+  elementFormDefault="qualified">
+
+  <annotation>
+    <documentation>
+      Extensible Provisioning Protocol v1.0
+      Grace Period Mapping Schema.
+      RFC 3915 — Domain Registry Grace Period Mapping for EPP.
+    </documentation>
+  </annotation>
+
+  <!-- Elements found in EPP commands -->
+  <element name="update" type="rgp:updateType"/>
+
+  <!-- Elements found in EPP responses (domain:info extension) -->
+  <element name="infData" type="rgp:infDataType"/>
+
+  <!-- ================================================================
+       Command types
+       ================================================================ -->
+
+  <complexType name="updateType">
+    <sequence>
+      <element name="restore" type="rgp:restoreType"/>
+    </sequence>
+  </complexType>
+
+  <complexType name="restoreType">
+    <sequence minOccurs="0">
+      <element name="report" type="rgp:reportType"/>
+    </sequence>
+    <attribute name="op" type="rgp:operationType" use="required"/>
+  </complexType>
+
+  <simpleType name="operationType">
+    <restriction base="token">
+      <enumeration value="request"/>
+      <enumeration value="report"/>
+    </restriction>
+  </simpleType>
+
+  <!-- ================================================================
+       Restore report type (RFC 3915 §3.2.3)
+       ================================================================ -->
+
+  <complexType name="reportType">
+    <sequence>
+      <element name="preData"     type="rgp:mixedType"/>
+      <element name="postData"    type="rgp:mixedType"/>
+      <element name="delTime"     type="dateTime"/>
+      <element name="restTime"    type="dateTime"/>
+      <element name="restReason"  type="rgp:mixedType"/>
+      <element name="statement"   type="rgp:mixedType" maxOccurs="2"/>
+      <element name="other"       type="rgp:mixedType" minOccurs="0"/>
+    </sequence>
+  </complexType>
+
+  <complexType name="mixedType" mixed="true">
+    <sequence>
+      <any minOccurs="0" maxOccurs="unbounded"
+           namespace="##other" processContents="lax"/>
+    </sequence>
+  </complexType>
+
+  <!-- ================================================================
+       Response type (domain:info extension)
+       ================================================================ -->
+
+  <complexType name="infDataType">
+    <sequence>
+      <element name="rgpStatus" type="rgp:statusType" maxOccurs="7"/>
+    </sequence>
+  </complexType>
+
+  <complexType name="statusType">
+    <simpleContent>
+      <extension base="normalizedString">
+        <attribute name="s"    type="rgp:statusValueType" use="required"/>
+        <attribute name="lang" type="language" default="en"/>
+      </extension>
+    </simpleContent>
+  </complexType>
+
+  <simpleType name="statusValueType">
+    <restriction base="token">
+      <enumeration value="addGracePeriod"/>
+      <enumeration value="autoRenewGracePeriod"/>
+      <enumeration value="renewGracePeriod"/>
+      <enumeration value="transferGracePeriod"/>
+      <enumeration value="redemptionGracePeriod"/>
+      <enumeration value="pendingRestore"/>
+      <enumeration value="pendingDelete"/>
+    </restriction>
+  </simpleType>
+
+</schema>

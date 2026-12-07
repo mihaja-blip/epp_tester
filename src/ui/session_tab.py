@@ -73,7 +73,21 @@ COMMAND_TYPES = [
     ("host:create", "host_create"),
     ("host:update", "host_update"),
     ("host:delete", "host_delete"),
+    ("--- RGP / Restauration (RFC 3915) ---", None),
+    ("rgp:restore:request  [Registrar]", "rgp_restore_request"),
+    ("rgp:restore:report   [Registrar]", "rgp_restore_report"),
 ]
+
+# Libellés des statuts RGP avec leur couleur d'affichage (RFC 3915 § 3.1)
+_RGP_BADGE_COLORS: dict[str, str] = {
+    "addGracePeriod":        "#4caf50",
+    "renewGracePeriod":      "#03a9f4",
+    "autoRenewGracePeriod":  "#2196f3",
+    "transferGracePeriod":   "#9c27b0",
+    "redemptionGracePeriod": "#ff9800",
+    "pendingRestore":        "#ff5722",
+    "pendingDelete":         "#f44336",
+}
 
 
 class _WorkerSignals(QObject):
@@ -262,6 +276,36 @@ class SessionTab(QWidget):
         self._field_ipv4 = self._add_form_field("IPv4 (séparées ,) :", "ex: 196.0.4.1")
         self._field_ipv6 = self._add_form_field("IPv6 (séparées ,) :", "ex: 2001:db8::1")
 
+        # Champs RGP / Restauration (RFC 3915)
+        self._field_pre_data = self._add_form_text(
+            "Données WHOIS pré-delete :",
+            "Snapshot WHOIS du domaine avant suppression"
+        )
+        self._field_post_data = self._add_form_text(
+            "Données WHOIS post-restore :",
+            "Données WHOIS prévues après restauration"
+        )
+        self._field_del_time = self._add_form_field(
+            "Date suppression :", "ex: 2024-01-10T22:00:00.0Z"
+        )
+        self._field_rest_time = self._add_form_field(
+            "Date restauration :", "ex: 2024-02-05T14:30:00.0Z"
+        )
+        self._field_rest_reason = self._add_form_field(
+            "Motif restauration :", "ex: Registrant error"
+        )
+        self._field_statement1 = self._add_form_field(
+            "Déclaration 1 :",
+            "Ce registrar n'a pas restauré ce nom pour s'en approprier les droits"
+        )
+        self._field_statement2 = self._add_form_field(
+            "Déclaration 2 :",
+            "Les informations de ce rapport sont exactes et conformes"
+        )
+        self._field_rgp_other = self._add_form_field(
+            "Autres informations :", "(optionnel)"
+        )
+
         # Bouton de construction XML
         self._btn_build = QPushButton("Construire XML →")
         self._btn_build.setStyleSheet(
@@ -305,6 +349,17 @@ class SessionTab(QWidget):
         lbl = QLabel(label)
         self._params_form.addRow(lbl, combo)
         return combo
+
+    def _add_form_text(self, label: str, placeholder: str = "") -> QTextEdit:
+        """Ajoute un QTextEdit multi-ligne au formulaire et retourne le widget."""
+        from PyQt6.QtWidgets import QTextEdit as _QTextEdit
+        text = _QTextEdit()
+        text.setPlaceholderText(placeholder)
+        text.setMaximumHeight(60)
+        text.setFont(QFont("Consolas", 8))
+        lbl = QLabel(label)
+        self._params_form.addRow(lbl, text)
+        return text
 
     def _build_xml_editor_panel(self) -> QGroupBox:
         """Construit le panneau d'édition XML."""
@@ -442,6 +497,14 @@ class SessionTab(QWidget):
             visible = {self._field_name, self._field_ipv4, self._field_ipv6}
         elif cmd_key == "host_update":
             visible = {self._field_name, self._field_ipv4, self._field_ipv6}
+        elif cmd_key == "rgp_restore_request":
+            visible = {self._field_name}
+        elif cmd_key == "rgp_restore_report":
+            visible = {
+                self._field_name, self._field_pre_data, self._field_post_data,
+                self._field_del_time, self._field_rest_time, self._field_rest_reason,
+                self._field_statement1, self._field_statement2, self._field_rgp_other,
+            }
 
         # Applique la visibilité
         for i in range(self._params_form.rowCount()):
@@ -590,6 +653,54 @@ class SessionTab(QWidget):
             return H.build_host_update(name(), add_ipv4=ipv4 or None)
         if cmd_key == "host_delete":
             return H.build_host_delete(name())
+
+        # --- RGP / Restauration (RFC 3915) ---
+        from src.epp import rgp_commands as RGP
+
+        if cmd_key == "rgp_restore_request":
+            n = name()
+            if not n:
+                raise ValueError("Nom de domaine requis")
+            return RGP.build_domain_restore_request(n)
+
+        if cmd_key == "rgp_restore_report":
+            n = name()
+            if not n:
+                raise ValueError("Nom de domaine requis")
+            pre = self._field_pre_data.toPlainText().strip()
+            post = self._field_post_data.toPlainText().strip()
+            del_t = self._field_del_time.text().strip()
+            rest_t = self._field_rest_time.text().strip()
+            reason = self._field_rest_reason.text().strip()
+            stmt1 = self._field_statement1.text().strip()
+            stmt2 = self._field_statement2.text().strip()
+            other = self._field_rgp_other.text().strip() or None
+            missing = [
+                label for label, val in [
+                    ("Données WHOIS pré-delete", pre),
+                    ("Données WHOIS post-restore", post),
+                    ("Date suppression", del_t),
+                    ("Date restauration", rest_t),
+                    ("Motif restauration", reason),
+                    ("Déclaration 1", stmt1),
+                    ("Déclaration 2", stmt2),
+                ] if not val
+            ]
+            if missing:
+                raise ValueError(
+                    "Champs obligatoires manquants :\n• " + "\n• ".join(missing)
+                )
+            return RGP.build_domain_restore_report(
+                name=n,
+                pre_data=pre,
+                post_data=post,
+                del_time=del_t,
+                rest_time=rest_t,
+                rest_reason=reason,
+                statement1=stmt1,
+                statement2=stmt2,
+                other=other,
+            )
 
         return None
 
@@ -922,6 +1033,11 @@ class SessionTab(QWidget):
                 self._update_toolbar_state()
                 self._append_response("Session EPP terminée (logout).", COLOR_INFO)
 
+            # Affichage des statuts RGP actifs (RFC 3915)
+            rgp_statuses = resp.data.get("rgpStatuses", [])
+            if rgp_statuses:
+                self._display_rgp_badges(rgp_statuses)
+
             # Log dans la console principale
             self.log_message.emit(
                 f"[{self._profile.get('name')}] {cmd_type}"
@@ -957,6 +1073,26 @@ class SessionTab(QWidget):
     # ------------------------------------------------------------------
     # Méthodes utilitaires UI
     # ------------------------------------------------------------------
+
+    def _display_rgp_badges(self, statuses: list[str]) -> None:
+        """Affiche les badges de statut RGP dans le panneau de réponse.
+
+        Chaque statut RGP est affiché avec sa couleur caractéristique
+        pour permettre une lecture rapide de la période de grâce active.
+        """
+        parts = []
+        for status in statuses:
+            color = _RGP_BADGE_COLORS.get(status, "#aaaaaa")
+            parts.append(
+                f'<span style="background:{color};color:#fff;'
+                f'padding:2px 6px;border-radius:3px;font-weight:bold;'
+                f'margin-right:4px;">{status}</span>'
+            )
+        if parts:
+            self._response_text.append(
+                f'<p style="margin:4px 0;">RGP : {"".join(parts)}</p>'
+            )
+            self._response_text.moveCursor(QTextCursor.MoveOperation.End)
 
     def _append_response(self, text: str, color: str = COLOR_INFO) -> None:
         """Ajoute un message coloré dans la zone de réponse."""
@@ -1002,9 +1138,19 @@ class SessionTab(QWidget):
         try:
             from src.db.database import get_session
             from src.db.models import SessionLog
+            from src.epp.parser import parse as parse_epp
 
-            # Détection du type de commande depuis le XML
             cmd_type = self._detect_command_type(xml_request)
+
+            # Extraction des statuts RGP pour persistance (RFC 3915)
+            rgp_status_str: str | None = None
+            try:
+                resp = parse_epp(xml_response)
+                rgp_statuses = resp.data.get("rgpStatuses", [])
+                if rgp_statuses:
+                    rgp_status_str = ",".join(rgp_statuses)
+            except Exception:
+                pass
 
             session = get_session()
             log = SessionLog(
@@ -1015,6 +1161,7 @@ class SessionTab(QWidget):
                 return_code=return_code,
                 duration_ms=duration_ms,
                 success=(1000 <= return_code < 2000) if return_code else False,
+                rgp_status=rgp_status_str,
             )
             session.add(log)
             session.commit()

@@ -116,6 +116,15 @@ class ProfileDialog(QDialog):
         self._env_combo.addItem("Production", "production")
         env_form.addRow("Environnement", self._env_combo)
 
+        self._role_combo = QComboBox()
+        self._role_combo.addItem("Registrar (gestion de domaines)", "registrar")
+        self._role_combo.addItem("Registre (opérateur du registre)", "registry")
+        self._role_combo.setToolTip(
+            "Registrar : accès aux commandes standard + restauration RGP\n"
+            "Registre : accès complet incluant les opérations d'administration"
+        )
+        env_form.addRow("Rôle EPP", self._role_combo)
+
         self._tags_edit = QLineEdit()
         self._tags_edit.setPlaceholderText("ex : nic-mg, test, registrar")
         env_form.addRow("Tags (séparés par virgule)", self._tags_edit)
@@ -361,6 +370,7 @@ class ProfileDialog(QDialog):
             profile.tls_cert_path = self._cert_edit.text().strip() or None
             profile.tls_key_path = self._key_edit.text().strip() or None
             profile.environment = self._env_combo.currentData()
+            profile.role = self._role_combo.currentData()
             profile.tags = self._tags_edit.text().strip() or None
 
             session.commit()
@@ -397,6 +407,10 @@ class ProfileDialog(QDialog):
             idx = self._env_combo.findData(profile.environment)
             if idx >= 0:
                 self._env_combo.setCurrentIndex(idx)
+            role = getattr(profile, "role", "registrar") or "registrar"
+            idx_role = self._role_combo.findData(role)
+            if idx_role >= 0:
+                self._role_combo.setCurrentIndex(idx_role)
             if profile.tags:
                 self._tags_edit.setText(profile.tags)
         finally:

@@ -22,6 +22,9 @@ _SessionLocal: sessionmaker | None = None
 def init_db(db_path: Path = DB_PATH) -> Engine:
     """Initialise l'engine SQLite et crée toutes les tables si nécessaire.
 
+    Applique aussi les migrations incrémentales (ALTER TABLE) pour les
+    colonnes ajoutées après la création initiale de la base.
+
     Args:
         db_path: chemin vers le fichier SQLite (défaut : epp_tester.db)
 
@@ -32,10 +35,39 @@ def init_db(db_path: Path = DB_PATH) -> Engine:
 
     url = f"sqlite:///{db_path}"
     _engine = create_engine(url, connect_args={"check_same_thread": False})
-    # Crée les tables définies dans models.py si elles n'existent pas
     Base.metadata.create_all(_engine)
+    _run_migrations(_engine)
     _SessionLocal = sessionmaker(bind=_engine, autocommit=False, autoflush=False)
     return _engine
+
+
+def _run_migrations(engine: Engine) -> None:
+    """Applique les migrations SQLite incrémentales (ADD COLUMN idempotent).
+
+    SQLite ne supporte pas DROP COLUMN ni MODIFY COLUMN, mais ADD COLUMN
+    est idempotent via la détection préalable des colonnes existantes.
+    """
+    migrations = [
+        # RFC 3915 — rôle EPP sur le profil (registrar / registry)
+        ("epp_profiles", "role", "VARCHAR(20) NOT NULL DEFAULT 'registrar'"),
+        # RFC 3915 — statut RGP actif lors de la commande
+        ("session_logs", "rgp_status", "VARCHAR(200)"),
+    ]
+    with engine.connect() as conn:
+        for table, column, col_def in migrations:
+            existing = {
+                row[1]
+                for row in conn.execute(
+                    __import__("sqlalchemy").text(f"PRAGMA table_info({table})")
+                )
+            }
+            if column not in existing:
+                conn.execute(
+                    __import__("sqlalchemy").text(
+                        f"ALTER TABLE {table} ADD COLUMN {column} {col_def}"
+                    )
+                )
+        conn.commit()
 
 
 def get_engine() -> Engine:
