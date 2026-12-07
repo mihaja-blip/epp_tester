@@ -42,6 +42,10 @@ class EppProfile(Base):
     environment: Mapped[str] = mapped_column(String(20), nullable=False, default="sandbox")
     # Rôle EPP : 'registrar' (gestion de domaines) ou 'registry' (opérateur du registre)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="registrar")
+    # Timeout socket en secondes (connexion + réception)
+    timeout: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    # Intervalle keepalive en secondes (0 = désactivé)
+    keepalive_interval: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=func.now()
     )

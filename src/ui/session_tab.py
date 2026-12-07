@@ -92,12 +92,48 @@ _RGP_BADGE_COLORS: dict[str, str] = {
 }
 
 
+class _KeepaliveWorker:
+    """Thread keepalive — envoie un hello périodique pour maintenir la connexion EPP.
+
+    Utilise client.ping() (non-bloquant si une commande est en cours).
+    Émet le signal keepalive_lost si la connexion est perdue.
+    """
+
+    def __init__(self, client, interval_s: int, on_lost, on_ok) -> None:
+        self._client = client
+        self._interval = interval_s
+        self._on_lost = on_lost   # callable Qt-signal — thread-safe
+        self._on_ok = on_ok       # callable Qt-signal — pour le log console
+        self._stop = threading.Event()
+
+    def start(self) -> None:
+        self._stop.clear()
+        t = threading.Thread(target=self._run, daemon=True, name="epp-keepalive")
+        t.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._interval):
+            if not self._client.is_connected:
+                break
+            ok = self._client.ping()
+            if ok:
+                self._on_ok()
+            else:
+                self._on_lost()
+                break
+
+
 class _WorkerSignals(QObject):
     """Signaux thread-safe pour les opérations réseau EPP."""
     connected = pyqtSignal(str)              # greeting XML
     disconnected = pyqtSignal()
     response = pyqtSignal(str, str, int)     # (request_xml, response_xml, duration_ms)
     error = pyqtSignal(str)                  # message d'erreur
+    keepalive_lost = pyqtSignal()            # connexion perdue détectée par keepalive
+    keepalive_ok = pyqtSignal()             # ping keepalive réussi
 
 
 class SessionTab(QWidget):
@@ -124,6 +160,7 @@ class SessionTab(QWidget):
         self._logged_in = False
         self._greeting_ext_uris: list[str] = []  # extURIs annoncés par le greeting
         self._last_response_xml: str = ""         # dernière réponse brute (pour export)
+        self._keepalive: Optional[_KeepaliveWorker] = None
         self._signals = _WorkerSignals()
 
         # Connexion des signaux worker → slots UI
@@ -131,6 +168,8 @@ class SessionTab(QWidget):
         self._signals.disconnected.connect(self._on_disconnected)
         self._signals.response.connect(self._on_response_received)
         self._signals.error.connect(self._on_worker_error)
+        self._signals.keepalive_lost.connect(self._on_keepalive_lost)
+        self._signals.keepalive_ok.connect(self._on_keepalive_ok)
 
         self._build_ui()
         self._update_toolbar_state()
@@ -748,7 +787,7 @@ class SessionTab(QWidget):
                 port=self._profile.get("port", 700),
                 certfile=self._profile.get("tls_cert_path") or None,
                 keyfile=self._profile.get("tls_key_path") or None,
-                timeout=30,
+                timeout=self._profile.get("timeout", 30),
             )
             greeting = self._epp_client.get_greeting()
             self._signals.connected.emit(greeting)
@@ -759,6 +798,7 @@ class SessionTab(QWidget):
 
     def _on_disconnect(self) -> None:
         """Ferme la connexion EPP."""
+        self._stop_keepalive()
         if hasattr(self, "_epp_client"):
             threading.Thread(
                 target=lambda: self._epp_client.disconnect(), daemon=True
@@ -1009,8 +1049,12 @@ class SessionTab(QWidget):
             f"[{self._profile.get('name')}] Connexion TLS établie", COLOR_SUCCESS
         )
 
+        # Démarrage du keepalive si configuré
+        self._start_keepalive()
+
     def _on_disconnected(self) -> None:
         """Appelé après déconnexion."""
+        self._stop_keepalive()
         self._connected = False
         self._logged_in = False
         self._set_busy(False)
@@ -1115,6 +1159,54 @@ class SessionTab(QWidget):
                 f'<p style="margin:4px 0;">RGP : {"".join(parts)}</p>'
             )
             self._response_text.moveCursor(QTextCursor.MoveOperation.End)
+
+    def _start_keepalive(self) -> None:
+        """Démarre le thread keepalive si l'intervalle est configuré (> 0)."""
+        interval = self._profile.get("keepalive_interval", 0)
+        if not interval or interval <= 0:
+            return
+        self._stop_keepalive()
+        self._keepalive = _KeepaliveWorker(
+            client=self._epp_client,
+            interval_s=interval,
+            on_lost=self._signals.keepalive_lost.emit,
+            on_ok=self._signals.keepalive_ok.emit,
+        )
+        self._keepalive.start()
+        self.log_message.emit(
+            f"[{self._profile.get('name')}] Keepalive démarré ({interval} s)",
+            COLOR_INFO,
+        )
+
+    def _stop_keepalive(self) -> None:
+        """Arrête le thread keepalive s'il est actif."""
+        if self._keepalive is not None:
+            self._keepalive.stop()
+            self._keepalive = None
+
+    def _on_keepalive_lost(self) -> None:
+        """Connexion perdue détectée par le keepalive (slot Qt, thread-safe)."""
+        self._stop_keepalive()
+        self._connected = False
+        self._logged_in = False
+        self._set_busy(False)
+        self._update_toolbar_state()
+        self._update_status("Déconnecté (keepalive)", COLOR_ERROR)
+        self._append_response(
+            "⚠ Connexion perdue — détectée par le keepalive. Reconnectez-vous.",
+            COLOR_ERROR,
+        )
+        self.log_message.emit(
+            f"[{self._profile.get('name')}] Connexion perdue (keepalive)",
+            COLOR_ERROR,
+        )
+
+    def _on_keepalive_ok(self) -> None:
+        """Ping keepalive réussi — log discret dans la console principale."""
+        self.log_message.emit(
+            f"[{self._profile.get('name')}] keepalive ✓",
+            COLOR_INFO,
+        )
 
     def _display_fee_results(self, fee_data: dict) -> None:
         """Affiche les tarifs fee dans le panneau de réponse sous forme de tableau HTML."""

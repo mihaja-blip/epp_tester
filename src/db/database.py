@@ -52,6 +52,10 @@ def _run_migrations(engine: Engine) -> None:
         ("epp_profiles", "role", "VARCHAR(20) NOT NULL DEFAULT 'registrar'"),
         # RFC 3915 — statut RGP actif lors de la commande
         ("session_logs", "rgp_status", "VARCHAR(200)"),
+        # Timeout socket configurable par profil (secondes)
+        ("epp_profiles", "timeout", "INTEGER NOT NULL DEFAULT 30"),
+        # Intervalle keepalive configurable par profil (secondes, 0 = désactivé)
+        ("epp_profiles", "keepalive_interval", "INTEGER NOT NULL DEFAULT 60"),
     ]
     with engine.connect() as conn:
         for table, column, col_def in migrations:

@@ -1002,6 +1002,8 @@ Certains registres ont des contraintes supplémentaires non couvertes par les XS
                 "environment": profile.environment,
                 "role": getattr(profile, "role", "registrar") or "registrar",
                 "tags": profile.tags,
+                "timeout": getattr(profile, "timeout", 30) or 30,
+                "keepalive_interval": getattr(profile, "keepalive_interval", 60) or 60,
             }
             session.close()
             return data

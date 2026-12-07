@@ -9,6 +9,7 @@ longueur totale (header 4 bytes inclus + payload).
 import socket
 import ssl
 import struct
+import threading
 from typing import Optional
 
 from src.utils.logger import get_logger, mask_sensitive
@@ -17,6 +18,12 @@ logger = get_logger("epp_tester.client")
 
 # Longueur du header EPP RFC 5734 (4 octets big-endian)
 EPP_HEADER_SIZE = 4
+
+# Trame hello minimale pour le keepalive (pas d'auth requise — RFC 5730 § 2.4)
+_HELLO_XML = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<epp xmlns="urn:ietf:params:xml:ns:epp-1.0"><hello/></epp>'
+)
 
 
 class EppConnectionError(Exception):
@@ -42,6 +49,8 @@ class EppClient:
         self._host: str = ""
         self._port: int = 700
         self._connected: bool = False
+        # Verrou pour éviter les accès concurrents entre commandes et keepalive
+        self._lock = threading.Lock()
 
     @property
     def is_connected(self) -> bool:
@@ -121,6 +130,9 @@ class EppClient:
     def send_command(self, xml: str) -> str:
         """Envoie une commande XML EPP et retourne la réponse.
 
+        Thread-safe : utilise un verrou interne pour éviter les conflits
+        avec le thread keepalive.
+
         Args:
             xml: commande XML EPP à envoyer
 
@@ -131,16 +143,39 @@ class EppClient:
             EppConnectionError: si la connexion n'est pas active
             EppFramingError: si une erreur de framing survient
         """
-        self._check_connected()
+        with self._lock:
+            self._check_connected()
+            logger.debug("EPP >>> envoi :\n%s", mask_sensitive(xml))
+            self._send_frame(xml)
+            response = self._recv_frame()
+            logger.debug("EPP <<< réponse :\n%s", mask_sensitive(response))
+            return response
 
-        # Log de la commande envoyée (credentials masqués)
-        logger.debug("EPP >>> envoi :\n%s", mask_sensitive(xml))
+    def ping(self) -> bool:
+        """Envoie un hello keepalive silencieux pour maintenir la connexion.
 
-        self._send_frame(xml)
-        response = self._recv_frame()
+        N'attend pas si une commande est déjà en cours (acquire non-bloquant).
+        Le greeting de réponse est lu et ignoré.
 
-        logger.debug("EPP <<< réponse :\n%s", mask_sensitive(response))
-        return response
+        Returns:
+            True si le ping a réussi (ou si le verrou était occupé),
+            False si la connexion est perdue.
+        """
+        if not self._lock.acquire(blocking=False):
+            return True  # commande en cours — on saute ce cycle
+        try:
+            if not self.is_connected:
+                return False
+            self._send_frame(_HELLO_XML)
+            self._recv_frame()  # greeting ignoré
+            logger.debug("EPP keepalive OK (%s:%d)", self._host, self._port)
+            return True
+        except Exception as exc:
+            self._connected = False
+            logger.warning("EPP keepalive perdu (%s:%d) : %s", self._host, self._port, exc)
+            return False
+        finally:
+            self._lock.release()
 
     def read_response(self) -> str:
         """Lit une réponse EPP sans envoyer de commande.

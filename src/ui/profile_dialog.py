@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -128,6 +129,26 @@ class ProfileDialog(QDialog):
         self._tags_edit = QLineEdit()
         self._tags_edit.setPlaceholderText("ex : nic-mg, test, registrar")
         env_form.addRow("Tags (séparés par virgule)", self._tags_edit)
+
+        self._timeout_spin = QSpinBox()
+        self._timeout_spin.setRange(5, 300)
+        self._timeout_spin.setValue(30)
+        self._timeout_spin.setSuffix(" s")
+        self._timeout_spin.setToolTip(
+            "Délai maximum pour la connexion et la réception d'une réponse EPP"
+        )
+        env_form.addRow("Timeout commandes", self._timeout_spin)
+
+        self._keepalive_spin = QSpinBox()
+        self._keepalive_spin.setRange(0, 600)
+        self._keepalive_spin.setValue(60)
+        self._keepalive_spin.setSuffix(" s")
+        self._keepalive_spin.setSpecialValueText("Désactivé")
+        self._keepalive_spin.setToolTip(
+            "Envoie un hello périodique pour maintenir la connexion active.\n"
+            "0 = désactivé. Recommandé : 60 s."
+        )
+        env_form.addRow("Keepalive (0 = off)", self._keepalive_spin)
 
         main_layout.addWidget(env_group)
 
@@ -372,6 +393,8 @@ class ProfileDialog(QDialog):
             profile.environment = self._env_combo.currentData()
             profile.role = self._role_combo.currentData()
             profile.tags = self._tags_edit.text().strip() or None
+            profile.timeout = self._timeout_spin.value()
+            profile.keepalive_interval = self._keepalive_spin.value()
 
             session.commit()
             logger.info(
@@ -413,5 +436,7 @@ class ProfileDialog(QDialog):
                 self._role_combo.setCurrentIndex(idx_role)
             if profile.tags:
                 self._tags_edit.setText(profile.tags)
+            self._timeout_spin.setValue(getattr(profile, "timeout", 30) or 30)
+            self._keepalive_spin.setValue(getattr(profile, "keepalive_interval", 60) or 60)
         finally:
             session.close()
