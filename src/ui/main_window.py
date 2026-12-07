@@ -776,9 +776,91 @@ annulées ou inversées. Les statuts RGP apparaissent dans les réponses
 </table>
 
 <!-- =====================================================================
-     6. EXPORT ET HISTORIQUE
+     6. EXTENSION FEE — TARIFICATION (RFC 8748)
      ===================================================================== -->
-<h2>6. Export et historique</h2>
+<h2>6. Extension Fee — Tarification (RFC 8748)</h2>
+<p>L'extension <b>fee</b> (RFC 8748) permet d'interroger le tarif d'un domaine
+<b>avant</b> de créer, renouveler ou transférer. Elle est envoyée conjointement avec
+<code>domain:check</code> dans le bloc <code>&lt;extension&gt;</code>.</p>
+
+<div class="info">
+  <b>Namespace NIC-MG :</b> <code>urn:ietf:params:xml:ns:epp:fee-1.0</code>
+  (variante avec <code>epp:</code> dans le chemin — différent du namespace RFC standard
+  <code>urn:ietf:params:xml:ns:fee-1.0</code>).
+</div>
+
+<h3>Commande disponible</h3>
+<table>
+  <tr><th>Commande</th><th>Rôle</th><th>Description</th></tr>
+  <tr><td><code>domain:check + fee</code></td><td>Registrar</td>
+      <td>Interroge la disponibilité ET les tarifs en une seule requête</td></tr>
+</table>
+
+<h3>Format de la requête (structure plate NIC-MG)</h3>
+<pre>&lt;epp xmlns="urn:ietf:params:xml:ns:epp-1.0"&gt;
+  &lt;command&gt;
+    &lt;check&gt;
+      &lt;domain:check xmlns:domain="urn:ietf:params:xml:ns:domain-1.0"&gt;
+        &lt;domain:name&gt;example.mg&lt;/domain:name&gt;
+      &lt;/domain:check&gt;
+    &lt;/check&gt;
+    &lt;extension&gt;
+      &lt;fee:check xmlns:fee="urn:ietf:params:xml:ns:epp:fee-1.0"&gt;
+        &lt;fee:currency&gt;MGA&lt;/fee:currency&gt;
+        &lt;fee:command name="create"&gt;
+          &lt;fee:period unit="y"&gt;1&lt;/fee:period&gt;
+        &lt;/fee:command&gt;
+        &lt;fee:command name="renew"/&gt;
+        &lt;fee:command name="transfer"/&gt;
+        &lt;fee:command name="restore"/&gt;
+      &lt;/fee:check&gt;
+    &lt;/extension&gt;
+    &lt;clTRID&gt;...&lt;/clTRID&gt;
+  &lt;/command&gt;
+&lt;/epp&gt;</pre>
+
+<h3>Format de la réponse (fee:chkData)</h3>
+<pre>&lt;fee:chkData xmlns:fee="urn:ietf:params:xml:ns:epp:fee-1.0"&gt;
+  &lt;fee:currency&gt;MGA&lt;/fee:currency&gt;
+  &lt;fee:cd avail="1"&gt;
+    &lt;fee:objID&gt;example.mg&lt;/fee:objID&gt;
+    &lt;fee:class&gt;standard&lt;/fee:class&gt;
+    &lt;fee:command name="create"&gt;
+      &lt;fee:period unit="y"&gt;1&lt;/fee:period&gt;
+      &lt;fee:fee&gt;50000.00&lt;/fee:fee&gt;
+    &lt;/fee:command&gt;
+    &lt;fee:command name="renew"&gt;
+      &lt;fee:period unit="y"&gt;1&lt;/fee:period&gt;
+      &lt;fee:fee&gt;45000.00&lt;/fee:fee&gt;
+    &lt;/fee:command&gt;
+    &lt;fee:command name="transfer"&gt;&lt;fee:fee&gt;45000.00&lt;/fee:fee&gt;&lt;/fee:command&gt;
+    &lt;fee:command name="restore"&gt;&lt;fee:fee&gt;80000.00&lt;/fee:fee&gt;&lt;/fee:command&gt;
+  &lt;/fee:cd&gt;
+&lt;/fee:chkData&gt;</pre>
+
+<h3>Champs du constructeur</h3>
+<table>
+  <tr><th>Champ</th><th>Description</th><th>Défaut</th></tr>
+  <tr><td>Noms (séparés ,)</td><td>Un ou plusieurs domaines à vérifier</td><td>—</td></tr>
+  <tr><td>Devise</td><td>Code ISO 4217 de la devise</td><td><code>MGA</code></td></tr>
+</table>
+<p>Les 4 commandes tarifées (<code>create</code>, <code>renew</code>,
+<code>transfer</code>, <code>restore</code>) sont incluses automatiquement.
+Seul <code>create</code> porte un élément <code>fee:period</code> (format NIC-MG).</p>
+
+<h3>Lecture du résultat</h3>
+<p>Après réception, un tableau coloré s'affiche dans le panneau Réponse :</p>
+<table>
+  <tr><th>Colonne</th><th>Contenu</th></tr>
+  <tr><td><span style="color:#4fc3f7;">Nom du domaine</span></td><td>✓ disponible / ✗ pris + classe tarifaire</td></tr>
+  <tr><td>Période</td><td>Durée associée à la commande (1y, 1m…)</td></tr>
+  <tr><td><span style="color:#ffcc02;">Tarif</span></td><td>Montant + devise (ex: 50000.00 MGA)</td></tr>
+</table>
+
+<!-- =====================================================================
+     7. EXPORT ET HISTORIQUE (ancien §6)
+     ===================================================================== -->
+<h2>7. Export et historique</h2>
 <p>Toutes les commandes envoyées et réponses reçues sont enregistrées en base SQLite
 (credentials masqués).</p>
 <table>
@@ -789,9 +871,9 @@ annulées ou inversées. Les statuts RGP apparaissent dans les réponses
 </table>
 
 <!-- =====================================================================
-     7. VALIDATION XSD
+     8. VALIDATION XSD
      ===================================================================== -->
-<h2>7. Validation XSD</h2>
+<h2>8. Validation XSD</h2>
 <p>Le bouton <b>Valider XSD</b> (barre d'outils de session) vérifie la trame XML
 dans l'éditeur contre les schémas officiels RFC :</p>
 <table>
@@ -802,14 +884,15 @@ dans l'éditeur contre les schémas officiels RFC :</p>
   <tr><td>host-1.0.xsd</td><td>RFC 5732 — objets host</td></tr>
   <tr><td>eppcom-1.0.xsd</td><td>RFC 5730 — types communs</td></tr>
   <tr><td>rgp-1.0.xsd</td><td>RFC 3915 — grace periods</td></tr>
+  <tr><td>fee-1.0.xsd</td><td>RFC 8748 — tarification EPP (namespace NIC-MG)</td></tr>
 </table>
 <div class="warn">La validation XSD ne remplace pas le test réel sur le serveur.
 Certains registres ont des contraintes supplémentaires non couvertes par les XSD standard.</div>
 
 <!-- =====================================================================
-     8. SÉCURITÉ
+     9. SÉCURITÉ
      ===================================================================== -->
-<h2>8. Sécurité</h2>
+<h2>9. Sécurité</h2>
 <table>
   <tr><th>Mécanisme</th><th>Détail</th></tr>
   <tr><td>Chiffrement des mots de passe</td><td>Fernet (AES-256-CBC + HMAC-SHA256), clé dérivée PBKDF2HMAC</td></tr>
@@ -819,9 +902,9 @@ Certains registres ont des contraintes supplémentaires non couvertes par les XS
 </table>
 
 <!-- =====================================================================
-     9. RACCOURCIS CLAVIER
+     10. RACCOURCIS CLAVIER
      ===================================================================== -->
-<h2>9. Raccourcis clavier</h2>
+<h2>10. Raccourcis clavier</h2>
 <table>
   <tr><th>Raccourci</th><th>Action</th></tr>
   <tr><td><code>F1</code></td><td>Ouvrir ce manuel</td></tr>
@@ -831,9 +914,9 @@ Certains registres ont des contraintes supplémentaires non couvertes par les XS
 </table>
 
 <!-- =====================================================================
-     10. CODES RETOUR EPP
+     11. CODES RETOUR EPP
      ===================================================================== -->
-<h2>10. Codes retour EPP</h2>
+<h2>11. Codes retour EPP</h2>
 <table>
   <tr><th>Plage</th><th>Signification</th></tr>
   <tr><td><code>1000</code></td><td>Commande réussie</td></tr>
@@ -846,7 +929,7 @@ Certains registres ont des contraintes supplémentaires non couvertes par les XS
 
 <p style="color:#666; margin-top:40px; font-size:11px;">
   EPP Tester Platform v1.0 — NIC-MG © 2024 |
-  RFC 5730 · 5731 · 5732 · 5733 · 5734 · 3915
+  RFC 5730 · 5731 · 5732 · 5733 · 5734 · 3915 · 8748
 </p>
 """
         content.setHtml(html)
